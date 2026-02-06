@@ -1,235 +1,199 @@
-# Discord RAG FAQ Chatbot (Backend)
+# Discord RAG Bot — Grounded Knowledge Assistant
 
-This project implements a **Retrieval-Augmented Generation (RAG)** backend with a thin Discord bot client.
-The system answers user questions strictly from a provided PDF knowledge base and returns grounded answers with citations.
+A **Retrieval-Augmented Generation (RAG)** powered Discord chatbot that answers questions **strictly from provided documents**, returning **grounded responses with citations** and collecting user feedback for evaluation.
 
-The backend is designed to be **modular, testable, and interview-ready**, with clear separation between ingestion, retrieval, generation, and evaluation.
-
----
-
-## Architecture Overview
-
-**Core components:**
-
-* **Offline ingestion pipeline**
-
-  * PDF loading
-  * Text chunking
-  * Embedding generation
-  * FAISS index creation
-* **Retrieval layer**
-
-  * Semantic search over FAISS
-  * Top-k chunk retrieval with metadata
-  * Similarity guardrails
-* **RAG generation**
-
-  * Context-grounded prompting
-  * Azure DeepSeek model
-  * Citation tracking (PDF + page numbers)
-* **FastAPI backend**
-
-  * Query endpoint
-  * Health/readiness checks
-  * Feedback collection
-* **Discord bot (thin client)**
-
-  * Sends user queries to backend
-  * Displays answers + citations
-  * Collects 👍 / 👎 feedback
-
-The Discord bot contains **no RAG logic**. All intelligence lives in the backend.
+This project demonstrates how to design and deploy a **production-style AI system** that combines document ingestion, vector search, controlled LLM prompting, and a thin client interface via Discord.
 
 ---
 
-## Project Structure
+## ✨ Features
+
+* 📄 PDF-based knowledge ingestion
+* ✂️ Intelligent chunking and embedding
+* 🔎 Semantic retrieval using FAISS
+* 🧠 Context-grounded LLM responses
+* 📌 Source citations (document + page numbers)
+* ⚙️ FastAPI backend with clean service boundaries
+* 🤖 Minimal Discord bot client
+* 👍 👎 User feedback capture
+* 📊 Manual evaluation for relevance and faithfulness
+
+---
+
+## 🧠 System Architecture
 
 ```
-backend/
-├── app/
-│   ├── api/
-│   │   └── routes.py
-│   ├── rag/
-│   │   ├── ingest.py
-│   │   ├── retriever.py
-│   │   ├── llm_client.py
-│   │   ├── prompt.py
-│   │   ├── store_health.py
-│   │   └── evaluation.py
-│   ├── core/
-│   │   └── config.py
-│   └── main.py
-├── kb/                # PDF knowledge base
-├── storage/           # FAISS index + metadata
-└── requirements.txt
+                   ┌────────────┐
+                   │  Discord   │
+                   │   User     │
+                   └─────┬──────┘
+                         │
+                         ▼
+                 ┌─────────────────┐
+                 │  Discord Bot    │
+                 │  (Thin Client)  │
+                 │  - Listens      │
+                 │  - Sends query  │
+                 │  - Displays ans │
+                 └─────┬───────────┘
+                       │ HTTP
+                       ▼
+        ┌─────────────────────────────────┐
+        │        FastAPI Backend           │
+        │                                 │
+        │  /api/rag-query                 │
+        │   ├─ Query embedding            │
+        │   ├─ FAISS retrieval            │
+        │   ├─ Prompt construction        │
+        │   ├─ LLM generation             │
+        │   └─ Citations                  │
+        │                                 │
+        │  /api/feedback                  │
+        │  /api/ready                     │
+        └───────────┬─────────────────────┘
+                    │
+        ┌───────────▼───────────┐
+        │   Vector Store (FAISS) │
+        │   + Metadata           │
+        └───────────┬───────────┘
+                    │
+        ┌───────────▼───────────┐
+        │   Knowledge Base PDFs  │
+        └───────────────────────┘
+```
 
-discord_bot/
-└── bot.py
+**Design choice:**
+All intelligence lives in the backend. The Discord bot is intentionally kept **logic-free**.
+
+---
+
+## 📂 Project Structure
+
+```
+discord-rag-bot/
+│
+├── backend/
+│   ├── app/
+│   │   ├── api/                 # API routes and error handling
+│   │   ├── core/                # Config, logging, timeouts
+│   │   ├── rag/                 # RAG pipeline components
+│   │   ├── services/            # Business logic services
+│   │   ├── schemas/             # Request/response models
+│   │   ├── eval/                # Manual evaluation scripts
+│   │   └── main.py              # FastAPI app entrypoint
+│   │
+│   ├── docs/                    # Evaluation question sets
+│   ├── requirements.txt
+│   └── .env.example
+│
+├── discord_bot/
+│   ├── bot.py                   # Discord bot client
+│   ├── requirements.txt
+│   └── .env.example
+│
+├── kb/                           # Knowledge base PDFs
+│
+├── storage/
+│   ├── faiss.index
+│   ├── metadata.json
+│   └── feedback.json
+│
+├── README.md
+└── .gitignore
 ```
 
 ---
 
-## Knowledge Base
+## 🔄 RAG Workflow
 
-The knowledge base consists of PDFs placed in:
+1. **Ingestion**
 
-```
-backend/kb/
-```
+   * PDFs are parsed and chunked
+   * Chunks are embedded
+   * Embeddings stored in FAISS with metadata
 
-Example documents:
+2. **Query Processing**
 
-* Intern FAQ
-* AI Bootcamp Journey & Learning Path
-* Training for AI Engineer Interns
+   * User sends a question via Discord
+   * Bot forwards query to backend API
 
-All answers are generated **only** from these documents.
+3. **Retrieval**
+
+   * Query embedded
+   * Top-k relevant chunks retrieved from FAISS
+
+4. **Prompt Construction**
+
+   * System instruction enforces *answer from context only*
+   * Retrieved chunks and sources injected
+   * User question appended
+
+5. **Generation**
+
+   * LLM generates grounded answer
+   * Citations are attached to response
+
+6. **Feedback**
+
+   * Users react 👍 or 👎
+   * Feedback stored for later analysis
 
 ---
 
-## Offline Ingestion
+## 📊 Evaluation
 
-Run once whenever PDFs change.
+A lightweight manual evaluation framework is included to assess response quality.
+
+```
+backend/app/eval/run_manual_eval.py
+```
+
+Evaluation focuses on:
+
+* **Relevance** — Does the answer address the question?
+* **Faithfulness** — Is the answer supported by retrieved context?
+
+Evaluation questions are defined in:
+
+```
+backend/docs/eval_questions.json
+```
+
+---
+
+## 🚀 Running Locally
+
+### Backend
 
 ```bash
 cd backend
-python -m app.rag.ingest
-```
-
-This will:
-
-* Extract text from PDFs
-* Chunk text with overlap
-* Generate embeddings (sentence-transformers)
-* Build FAISS index
-* Persist index and metadata to `/storage`
-
-No external API calls are made during ingestion.
-
----
-
-## Backend API
-
-Start the backend:
-
-```bash
-cd backend
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-### Key Endpoints
-
-| Endpoint         | Description                             |
-| ---------------- | --------------------------------------- |
-| `/api/rag-query` | RAG question answering                  |
-| `/api/ready`     | Health check (FAISS + metadata present) |
-| `/api/feedback`  | Stores user feedback                    |
-| `/docs`          | Interactive API docs                    |
-
----
-
-## RAG Query Contract
-
-**Request**
-
-```json
-{
-  "question": "What does the AI bootcamp cover?"
-}
-```
-
-**Response**
-
-```json
-{
-  "answer": "...",
-  "citations": [
-    {
-      "source": "Intern FAQ.pdf",
-      "page": 2
-    }
-  ]
-}
-```
-
-Guardrails:
-
-* Empty retrieval handled safely
-* Low-similarity results rejected
-* Model instructed to answer from context only
-
----
-
-## Discord Bot
-
-The Discord bot is a **thin client** that forwards user questions to the backend.
-
-### Features
-
-* Connects to Discord Gateway
-* Logs messages
-* Sends “thinking…” placeholder
-* Calls `/api/rag-query`
-* Displays answer + citations
-* Adds 👍 👎 reactions
-* Sends feedback to backend
-
-### Run the Bot
+### Discord Bot
 
 ```bash
 cd discord_bot
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 python bot.py
 ```
 
-Environment variable required:
-
-```
-DISCORD_BOT_TOKEN
-```
+Ensure environment variables are configured using the provided `.env.example` files.
 
 ---
 
-## Evaluation & Reliability
+## 👩‍💻 About the Author
 
-Manual evaluation support includes:
+**Aishwarya Bhargava**
+Software Engineer | AI Engineer | Backend Developer
 
-* Sample question set
-* Relevance assessment
-* Faithfulness checks against source documents
-* Health endpoint to verify vector store readiness
+This project reflects my interest in building **grounded, reliable AI systems** that move beyond prompt-only demos and into production-style architectures.
 
----
-
-## Design Principles
-
-* **Strict grounding** (no hallucinations)
-* **Separation of concerns**
-* **Offline indexing**
-* **Minimal Discord logic**
-* **Production-style error handling**
-* **Clear extensibility**
-
----
-
-## Submission Notes
-
-* Docker support was optional and intentionally excluded
-* All required backend functionality is complete
-* The system runs fully locally
-* No vendor lock-in for ingestion or retrieval
-
----
-
-## Future Improvements (Optional)
-
-* Dockerization
-* Streaming responses
-* Authenticated feedback analytics
-* Multi-KB support
-* Admin dashboard
-
----
-
-## Author
-
-Built as part of an AI Engineering RAG project focusing on correctness, grounding, and clean system design.
+🔗 Portfolio: [https://portfolio-ai-mauve.vercel.app/](https://portfolio-ai-mauve.vercel.app/)
+🔗 GitHub: [https://github.com/aishwaryabhargava](https://github.com/aishwaryabhargava)
+🔗 LinkedIn: [https://www.linkedin.com/in/aishwarya-bhargava05/](https://www.linkedin.com/in/aishwarya-bhargava05/)
