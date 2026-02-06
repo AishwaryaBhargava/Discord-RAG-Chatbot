@@ -1,0 +1,14 @@
+[
+  {
+    "question": "What is the AI Bootcamp schedule?",
+    "expected_sources": ["AI Bootcamp Journey & Learning Path.pdf"]
+  },
+  {
+    "question": "Who is eligible for the AI Bootcamp?",
+    "expected_sources": ["Intern FAQ - AI Bootcamp.pdf"]
+  },
+  {
+    "question": "What topics are covered in the bootcamp?",
+    "expected_sources": ["Training For AI Engineer Interns.pdf"]
+  }
+]
